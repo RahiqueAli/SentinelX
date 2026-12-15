@@ -2,6 +2,8 @@ import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Learn, Evidence } from "./learn.jsx";
 import { Cases, Replay } from "./investigations.jsx";
+import { LoginLab } from "./LoginLab.jsx";
+import { initialPractice, practiceReducer } from "./login-practice.js";
 import { api, connect, portable } from "./client.js";
 import {
   AreaChart,
@@ -34,6 +36,7 @@ import {
   BookOpen,
   Layers,
   ChartNoAxesColumn,
+  Fingerprint,
 } from "lucide-react";
 import "@fontsource-variable/inter/index.css";
 const colors = {
@@ -51,6 +54,7 @@ const pages = [
   "Learn",
   "Cases",
   "Replay lab",
+  "Login Security Lab",
 ];
 const icons = [
   LayoutDashboard,
@@ -61,8 +65,9 @@ const icons = [
   BookOpen,
   Layers,
   ChartNoAxesColumn,
+  Fingerprint,
 ];
-const routes = { "#learn": 5, "#cases": 6, "#replay": 7 };
+const routes = { "#learn": 5, "#cases": 6, "#replay": 7, "#login-lab": 8 };
 const time = (t) => new Date(+t).toTimeString().slice(0, 8);
 const num = (n) => n.toLocaleString("en-US");
 function Brand() {
@@ -426,6 +431,10 @@ function Drawer({ e, events, close, edit, save }) {
   );
 }
 function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
+  const [practice, dispatch] = React.useReducer(
+    practiceReducer,
+    initialPractice,
+  );
   const [events, set] = state([]),
     [page, go] = state(routes[window.location.hash] || 0),
     [online, live] = state(false),
@@ -510,7 +519,7 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
             .includes(q.toLowerCase())),
   );
   function nav(p, s = "", v = "", query = "") {
-    if (!portable)
+    if (!portable || location.protocol === "https:")
       history.replaceState(
         null,
         "",
@@ -544,7 +553,7 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
         <Brand />
         <div className="eyebrow">Workspace</div>
         <nav>
-          {[0, 6, 1, 2, 3, 4, 7, 5].map((i) => {
+          {[0, 6, 1, 2, 3, 4, 7, 8, 5].map((i) => {
             const name = pages[i];
             const Icon = icons[i];
             return (
@@ -554,7 +563,7 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
                 onClick={() => nav(i)}
               >
                 <Icon />
-                {name}
+                {i === 8 ? "Login lab" : name}
                 {i === 2 && <em>{active.length}</em>}
               </button>
             );
@@ -599,13 +608,17 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
             </small>
           </div>
           <div className="flex gap-2">
-            {demo && edit && (
+            {demo && edit && page !== 8 && (
               <button className="btn" onClick={simulate}>
                 <FlaskConical />
                 Simulate alert
               </button>
             )}
-            {portable ? (
+            {page === 8 ? (
+              <span className="practice-label">
+                <FlaskConical /> Practice only
+              </span>
+            ) : portable ? (
               <button className="btn primary" onClick={() => window.print()}>
                 Print view
               </button>
@@ -637,6 +650,7 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
                     "Start with a sign-in alert. Learn how to read the evidence and explain your conclusion.",
                     "Group related alerts, review the sequence and record one decision.",
                     "Measure how a rule change affects false alarms and missed sessions.",
+                    "Compare failed sign-ins by IP address and by user. Practice events stay in this tab and never enter your incident queue.",
                   ][page]
                 }
               </p>
@@ -668,6 +682,10 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
                 <button onClick={() => nav(7)}>
                   <ChartNoAxesColumn />
                   Backtest a rule
+                </button>
+                <button onClick={() => nav(8)}>
+                  <Fingerprint />
+                  Try login failures
                 </button>
                 <button onClick={() => nav(5)}>
                   <BookOpen />
@@ -852,6 +870,7 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
             />
           )}
           {page === 7 && <Replay />}
+          {page === 8 && <LoginLab practice={practice} dispatch={dispatch} />}
           {page < 4 && (
             <p className="foot">
               Latest {num(events.length)} of up to 5,000 events · Times shown

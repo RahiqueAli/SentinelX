@@ -16,6 +16,17 @@ Open **Replay lab** to run the same counting rule over 16 labeled synthetic sess
 
 ![Interactive backtest on synthetic examples](backtest.png)
 
+## Login Security Lab
+
+Choose **Login lab** in the sidebar or **Try login failures** on Overview. Select a fictional user and a network, then record sign-ins. Both counters use five failures in a rolling five-minute window. The IP rule mirrors the dashboard detector. The user rule is a practice comparison.
+
+- **Two users, one IP** combines three failures for Asha and two for Ravi. Only the IP rule flags the fifth failure.
+- **One user, two IPs** splits Asha's five failures between Campus and Home. Only the user rule flags the fifth failure.
+- **Advance 6 minutes** clears both rolling counts. The practice log retains the original decisions for the last 100 events.
+
+Each example starts a fresh exercise. Signing out, refreshing or resetting clears it. This lab takes no passwords and writes nothing to the incident queue. For auditing actual sign-ins to the local application, see [Live sign-in lab](#live-sign-in-lab).
+
+![Five failures across two networks in the Login Security Lab](login-lab.png)
 
 New to cybersecurity? Follow the [first lesson](FIRST-LESSON.md) and open **Learn** inside the dashboard. Try changing a sample threshold, trace a five-minute timeline, export a case and test your understanding with four practice questions. The preview and classifier share the threshold logic in rules.js. Changing the slider leaves the server configuration untouched.
 

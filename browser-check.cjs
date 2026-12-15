@@ -25,6 +25,7 @@ const { chromium } = require("playwright");
     await p.waitForTimeout(550);
     if (process.env.SCREENSHOTS) await p.screenshot({ path: "overview.png" });
     await require("./scripts/check-cases.cjs")(p, !!process.env.SCREENSHOTS);
+    await require("./scripts/check-login.cjs")(p);
     await click("Simulate alert");
     await p.getByText("Evidence timeline").waitFor();
     assert.equal(await p.locator(".evidence li").count(), 5);
@@ -89,6 +90,7 @@ const { chromium } = require("playwright");
       "Detections",
       "Cases",
       "Replay lab",
+      "Login lab",
       "Learn",
     ]) {
       await p.locator("nav button").filter({ hasText: s }).click();

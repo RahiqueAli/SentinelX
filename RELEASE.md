@@ -25,7 +25,7 @@ Local execution used Windows and Node.js 24.15.0. The scripts are included in th
 
 | Check | Result or scope |
 |---|---|
-| npm test | 22 checks including login permissions, concurrent ingestion, stale edits, model parity, evidence scope, local SMTP, database restart and completed PDF output |
+| npm test | 25 checks including the login practice window, user and IP comparisons, login permissions, concurrent ingestion, stale edits, model parity, evidence scope, local SMTP, database restart and completed PDF output |
 | npm run check:ui | Chromium desktop and 390-pixel viewport, incident updates, quiz, case export, PDF download and live sign-in across sessions |
 | npm run check:portfolio | Chromium offline, simulated incident, edit, role switch and reload. Zero HTTP or WebSocket requests |
 | npm run benchmark | One local run stored 100 distinct events in 230 ms. Ten batches of ten concurrent requests. Median request 13.2 ms, 95th percentile 76.6 ms |

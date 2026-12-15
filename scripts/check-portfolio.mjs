@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import checkCases from "./check-cases.cjs";
+import checkLogin from "./check-login.cjs";
 const browser = await chromium.launch();
 try {
   const ctx = await browser.newContext({ offline: true });
@@ -19,6 +20,7 @@ try {
   await p.goto(pathToFileURL(resolve("dist/index.html")).href);
   await p.getByText("Offline demo", { exact: true }).waitFor();
   await checkCases(p);
+  await checkLogin(p);
   await click("Simulate alert");
   await p.locator(".evidence li").nth(4).waitFor();
   await p.locator("dialog select").selectOption("Resolved");
