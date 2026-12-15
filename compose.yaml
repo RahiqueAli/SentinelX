@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+    volumes:
+      - database:/var/lib/postgresql/data
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:4310:4310"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://sentinel:${DB_PASSWORD}@postgres:5432/sentinel
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD:?Set ANALYST_PASSWORD}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?Set VIEWER_PASSWORD}
+      INGEST_KEY: ${INGEST_KEY:?Set INGEST_KEY}
+      AUDIT_SIGN_INS: ${AUDIT_SIGN_INS:-false}
+      REPORT_HOURS: ${REPORT_HOURS:-24}
+      SMTP_URL: ${SMTP_URL:-}
+      ALERT_TO: ${ALERT_TO:-}
+      ALERT_FROM: ${ALERT_FROM:-}
+      SECURE_COOKIE: ${SECURE_COOKIE:-false}
+    volumes:
+      - reports:/app/reports
+volumes:
+  database:
+  reports:

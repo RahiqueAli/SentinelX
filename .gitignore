@@ -1,0 +1,15 @@
+node_modules/
+*-data/
+.env
+.env.*
+!.env.example
+reports/
+*.log
+__pycache__/
+.venv/
+public/*.css
+public/*.js
+public/*.woff2
+dist/
+SentinelX-Demo.html
+*.local

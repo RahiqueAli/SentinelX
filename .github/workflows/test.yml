@@ -1,0 +1,36 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run portfolio
+      - run: npm test
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run check:ui
+      - run: npm run check:portfolio
+      - run: npm run evaluate
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Set disposable lab credentials
+        run: |
+          for key in DB_PASSWORD ANALYST_PASSWORD VIEWER_PASSWORD INGEST_KEY; do
+            echo "$key=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          done
+      - run: docker compose up --build --wait --wait-timeout 150
+      - run: node scripts/smoke.mjs
+      - if: always()
+        run: docker compose down
