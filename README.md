@@ -4,6 +4,14 @@ A full-stack mini SIEM for investigating security events in a controlled lab. Fo
 
 **[Start here](RELEASE.md)** for the interview walkthrough, test results and publishing guide. The release ZIP includes a browser-only preview called SentinelX-Demo.html. Open it directly for an offline demonstration. Use the server below to demonstrate authentication, persistence and WebSockets.
 
+## Investigate and share findings
+
+In **Event logs**, enter `kind:failure -host:lab` to find failed sign-ins outside one host. Combine exact field matches with spaces, or use quotes for a phrase. Open an event to find other activity from the same IP, host or account. **Export JSON** downloads all matches in the current window, including rows beyond the current page, within the 5,000 loaded events.
+
+In **Event logs** or **Incidents**, expand **Saved searches & bookmarks**. Analysts can save the current query, severity, status, view and relative time window. To bookmark a specific event, open its details and add a note. Both roles can reopen shared findings. Only analysts can remove them. Notes and queries are shared, so keep credentials out of them. Demo and live collections are separate. The standalone offline version does not store shared entries.
+
+The workflow draws on [Elastic saved queries](https://www.elastic.co/docs/explore-analyze/query-filter/tools/saved-queries) and [Microsoft Sentinel hunting bookmarks](https://learn.microsoft.com/en-us/azure/sentinel/bookmarks). SentinelX uses its own small search syntax.
+
 ## A case you can reproduce
 
 Select **Cases → Replay 13 events** as a demo analyst. Ten failed sign-ins produce six alerts under the rolling five-minute rule. A successful login adds context. A permission change and a statistically unusual transfer add two more alerts. One case links the eight alerts while preserving all 13 original events.

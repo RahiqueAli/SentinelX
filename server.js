@@ -196,6 +196,50 @@ export async function createApp(env) {
     res.clearCookie(cookieName, cookie).json({ ok: true });
   });
   app.get("/api/events", async (req, res) => res.json(await store.list()));
+  app.get("/api/library", async (req, res) => res.json(await store.library()));
+  const validId = (id) => Number.isInteger(id) && id > 0 && id <= 2147483647;
+  app.post("/api/library", limited(30), async (req, res) => {
+    const { name, event = null, criteria = null } = req.body || {};
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.length > (criteria ? 70 : 240) ||
+      name.includes("\0")
+    )
+      return res.sendStatus(400);
+    let clean = null;
+    if (criteria !== null) {
+      const { page, q, severity, status, hours } = criteria;
+      if (
+        event !== null ||
+        ![1, 2].includes(page) ||
+        typeof q !== "string" ||
+        q.length > 512 ||
+        q.includes("\0") ||
+        !["", "Low", "Medium", "High", "Critical"].includes(severity) ||
+        !(
+          page === 1
+            ? [""]
+            : ["", "Active", "Open", "Investigating", "Resolved"]
+        ).includes(status) ||
+        ![1, 6, 12, 24, 72].includes(hours)
+      )
+        return res.sendStatus(400);
+      clean = { page, q, severity, status, hours };
+    } else if (!validId(event)) return res.sendStatus(400);
+    const [row] = await store.saveEntry(name.trim(), clean, event);
+    if (!row) return res.sendStatus(404);
+    io.emit("library");
+    res.status(201).json(row);
+  });
+  app.delete("/api/library/:id", limited(30), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!validId(id)) return res.sendStatus(400);
+    const [row] = await store.removeEntry(id);
+    if (!row) return res.sendStatus(404);
+    io.emit("library");
+    res.json(row);
+  });
   app.get("/api/cases", limited(60), async (req, res) => {
     res.json(
       correlate(await store.list()).map(({ items, alerts, ...meta }) => ({

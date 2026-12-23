@@ -1,5 +1,7 @@
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import { Library, BookmarkForm } from "./Library.jsx";
+import { compileSearch } from "./hunt.js";
 import { Learn, Evidence } from "./learn.jsx";
 import { Cases, Replay } from "./investigations.jsx";
 import { LoginLab } from "./LoginLab.jsx";
@@ -345,7 +347,7 @@ function Table({ items, open }) {
     </div>
   );
 }
-function Drawer({ e, events, close, edit, save }) {
+function Drawer({ e, events, close, edit, save, bookmark, pivot }) {
   const ref = useRef(),
     [error, err] = state("");
   useEffect(() => {
@@ -384,6 +386,14 @@ function Drawer({ e, events, close, edit, save }) {
             <b>{v}</b>
           </div>
         ))}
+        <div className="hunt-row pivots">
+          {["ip", "actor", "host"].map((k) => (
+            <button key={k} className="link" onClick={() => pivot(k, e[k])}>
+              Find same {k === "ip" ? "IP" : k}
+            </button>
+          ))}
+        </div>
+        {edit && !portable && <BookmarkForm event={e} save={bookmark} />}
         <Evidence event={e} events={events} />
         {e.history.map((h, i) => (
           <article key={i}>
@@ -446,6 +456,17 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
     [limit, more] = state(30),
     [error, err] = state("");
   const edit = role === "analyst";
+  const [entries, setEntries] = state([]);
+  const latest = useRef(0);
+  async function refreshLibrary() {
+    const seq = ++latest.current;
+    try {
+      const data = await api("library");
+      if (seq === latest.current) setEntries(data);
+    } catch (ex) {
+      if (seq === latest.current) err(ex.message);
+    }
+  }
   function mergeBatch(batch) {
     set((prev) => {
       const next = new Map(prev.map((e) => [e.id, e]));
@@ -463,7 +484,9 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
   useEffect(() => {
     const socket = connect();
     let buffer = null;
+    if (!portable) socket.on("library", refreshLibrary);
     socket.on("connect", async () => {
+      if (!portable) refreshLibrary();
       const queue = [];
       buffer = queue;
       try {
@@ -504,6 +527,7 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
   const ips = Array.from(counts, ([ip, count]) => ({ ip, count })).sort(
     (a, b) => b.count - a.count,
   );
+  const matches = compileSearch(q);
   const items = (page === 2 ? incidents : rows).filter(
     (e) =>
       (!severity || e.severity === severity) &&
@@ -511,12 +535,7 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
         (status === "Active"
           ? e.status && e.status !== "Resolved"
           : e.status === status)) &&
-      (q.startsWith("ip:")
-        ? e.ip === q.slice(3)
-        : [e.title, e.ip, e.actor, e.host, e.id]
-            .join(" ")
-            .toLowerCase()
-            .includes(q.toLowerCase())),
+      matches(e),
   );
   function nav(p, s = "", v = "", query = "") {
     if (!portable || location.protocol === "https:")
@@ -746,6 +765,8 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
                       <Search />
                       <input
                         placeholder="Search events…"
+                        aria-label="Search events"
+                        maxLength={512}
                         value={q}
                         onChange={(e) => search(e.target.value)}
                       />
@@ -777,6 +798,23 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
                   </>
                 )}
               </div>
+              {page > 0 && (
+                <Library
+                  entries={entries}
+                  edit={edit}
+                  portable={portable}
+                  items={items}
+                  criteria={{ q, page, severity, status, hours }}
+                  reset={() => nav(page)}
+                  apply={(x) => {
+                    range(x.hours);
+                    nav(x.page, x.severity, x.status, x.q);
+                  }}
+                  open={(e) => open(events.find((row) => row.id === e.id) || e)}
+                  save={(data) => api("library", data)}
+                  remove={(id) => api("library/" + id, {}, "DELETE")}
+                />
+              )}
               <Table
                 items={
                   page === 0 ? incidents.slice(0, 6) : items.slice(0, limit)
@@ -885,6 +923,11 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
       {selected && (
         <Drawer
           e={selected}
+          bookmark={(data) => api("library", data)}
+          pivot={(key, value) => {
+            open(null);
+            nav(1, "", "", key + ":" + JSON.stringify(value));
+          }}
           events={events}
           close={() => open(null)}
           edit={edit}

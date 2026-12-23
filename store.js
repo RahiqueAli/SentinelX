@@ -18,6 +18,11 @@ status text, origin text not null, history jsonb default '[]'::jsonb)`);
   await rows(
     "CREATE UNIQUE INDEX IF NOT EXISTS unique_delivery ON events(delivery_key) WHERE delivery_key IS NOT NULL",
   );
+  await rows(`CREATE TABLE IF NOT EXISTS hunt_library (
+    id serial PRIMARY KEY, demo boolean NOT NULL, name text NOT NULL,
+    criteria jsonb, event_id integer REFERENCES events(id) ON DELETE CASCADE,
+    CHECK ((criteria IS NULL) <> (event_id IS NULL))
+  )`);
   const fields =
     "id,ts,ip,actor,host,kind,title,severity,reason,status,origin,history";
   await rows("CREATE INDEX IF NOT EXISTS recent ON events(ts desc)");
@@ -175,6 +180,36 @@ status text, origin text not null, history jsonb default '[]'::jsonb)`);
       }),
     review,
     list,
+    library: () =>
+      rows(
+        `SELECT h.id,h.name,h.criteria,
+      CASE WHEN e.id IS NOT NULL THEN json_build_object(
+        'id',e.id,'title',e.title,'ts',e.ts,'ip',e.ip,'actor',e.actor,'host',e.host,
+        'kind',e.kind,'severity',e.severity,'reason',e.reason,'status',e.status,
+        'origin',e.origin,'history',e.history) END AS event
+      FROM hunt_library h LEFT JOIN events e ON e.id=h.event_id
+      WHERE h.demo=$1 AND (h.event_id IS NULL OR e.origin IN ($2,$3))
+      ORDER BY h.id DESC`,
+        [demo, ...origins],
+      ),
+    saveEntry: (name, criteria, event) =>
+      rows(
+        `INSERT INTO hunt_library(demo,name,criteria,event_id)
+      SELECT $1,$2,$3::jsonb,$4::integer WHERE $4::integer IS NULL OR EXISTS
+      (SELECT 1 FROM events WHERE id=$4 AND origin IN ($5,$6)) RETURNING id`,
+        [
+          demo,
+          name,
+          criteria ? JSON.stringify(criteria) : null,
+          event,
+          ...origins,
+        ],
+      ),
+    removeEntry: (id) =>
+      rows("DELETE FROM hunt_library WHERE id=$1 AND demo=$2 RETURNING id", [
+        id,
+        demo,
+      ]),
     health: () => rows("SELECT 1"),
     update: async (id, status, note, user, version) =>
       serial(

@@ -75,6 +75,60 @@ test("API integration", { timeout: 45000 }, async (t) => {
     assert.equal(rows.length, 5);
     assert.equal(rows.filter((r) => r.status === "Open").length, 1);
   });
+  await t.test(
+    "shared library authorization, validation, retrieval and removal",
+    async () => {
+      const criteria = {
+        q: "kind:failure -host:test",
+        page: 1,
+        hours: 6,
+        severity: "Medium",
+        status: "",
+      };
+      const data = { name: "Failures", criteria };
+      assert.equal((await call("library")).status, 401);
+      assert.equal((await call("library", data, viewer)).status, 403);
+      assert.equal(
+        (await call("library", { name: "x", event: 999 }, analyst)).status,
+        404,
+      );
+      assert.equal(
+        (
+          await call(
+            "library",
+            { name: "x", criteria: { ...criteria, hours: 0 } },
+            analyst,
+          )
+        ).status,
+        400,
+      );
+      assert.equal((await call("library", data, analyst)).status, 201);
+      assert.equal(
+        (await call("library", { name: "Review source", event: 5 }, analyst))
+          .status,
+        201,
+      );
+      const [mark, search] = await (
+        await call("library", undefined, viewer)
+      ).json();
+      assert.deepEqual(search.criteria, criteria);
+      assert.equal(mark.event.id, 5);
+      assert.equal(mark.event.ip, "192.0.2.1");
+      assert.equal(
+        (await call("library/" + mark.id, {}, viewer, "DELETE")).status,
+        403,
+      );
+      for (const item of [mark, search])
+        assert.equal(
+          (await call("library/" + item.id, {}, analyst, "DELETE")).status,
+          200,
+        );
+      assert.deepEqual(
+        await (await call("library", undefined, viewer)).json(),
+        [],
+      );
+    },
+  );
   await t.test("permissions and conflicting edits", async () => {
     const edit = (user) =>
       call(

@@ -5,10 +5,12 @@ const { chromium } = require("playwright");
   const app = await createApp({ DATA_DIR: "memory://", SIMULATE: "false" });
   app.server.listen(0, app.host);
   await require("node:events").once(app.server, "listening");
-  const b = await chromium.launch().catch(async (e) => {
-    await app.close();
-    throw e;
-  });
+  const b = await chromium
+    .launch({ channel: process.env.SX_BROWSER || undefined })
+    .catch(async (e) => {
+      await app.close();
+      throw e;
+    });
   try {
     const ctx = await b.newContext({ viewport: { width: 1440, height: 960 } });
     const p = await ctx.newPage();
@@ -24,6 +26,36 @@ const { chromium } = require("playwright");
     await p.waitForSelector("tbody tr");
     await p.waitForTimeout(550);
     if (process.env.SCREENSHOTS) await p.screenshot({ path: "overview.png" });
+    await click("Event logs");
+    await p.getByLabel("Search events").fill("kind:failure");
+    await p.locator("tbody tr").first().click();
+    await p.getByLabel("Shared bookmark note").fill("Verify login history");
+    await click("Bookmark event");
+    await p.getByText("Saved in Event logs and Incidents.").waitFor();
+    await p.keyboard.press("Escape");
+    await p.locator(".shelf summary").click();
+    await p.getByLabel("Search name").fill("Failures");
+    await click("Save current search");
+    await p.locator(".hunt-entry").filter({ hasText: "Failures" }).waitFor();
+    await click("Clear filters");
+    await p.locator(".hunt-entry").filter({ hasText: "Failures" }).click();
+    assert.equal(
+      await p.getByLabel("Search events").inputValue(),
+      "kind:failure",
+    );
+    const exportFile = p.waitForEvent("download");
+    await p.getByRole("button", { name: /Export .*JSON/ }).click();
+    const matches = JSON.parse(
+      require("node:fs").readFileSync(await (await exportFile).path(), "utf8"),
+    );
+    assert.ok(matches.length > 0 && matches.every((e) => e.kind === "failure"));
+    await p
+      .locator(".hunt-entry")
+      .filter({ hasText: "Verify login history" })
+      .click();
+    await click("Find same IP");
+    assert.match(await p.getByLabel("Search events").inputValue(), /^ip:/);
+    await click("Overview");
     await require("./scripts/check-cases.cjs")(p, !!process.env.SCREENSHOTS);
     await require("./scripts/check-login.cjs")(p);
     await click("Simulate alert");
