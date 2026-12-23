@@ -80,7 +80,42 @@ function Brand() {
     </div>
   );
 }
-function Login({ demo, auditSignIns, onLogin }) {
+function Login({ demo, auditSignIns, onLogin, googleClientId, nonce }) {
+  const googleButton = useRef(null);
+  useEffect(() => {
+    if (!googleClientId) return;
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onerror = () =>
+      err("Google sign-in unavailable. Use your password or try the demo.");
+    script.onload = () => {
+      if (!googleButton.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        nonce,
+        auto_select: false,
+        callback: async ({ credential }) => {
+          try {
+            const result = await api("google", { credential });
+            onLogin(result.role);
+          } catch {
+            err(
+              "Google sign-in failed. Use the authorized account or refresh and retry.",
+            );
+          }
+        },
+      });
+      window.google.accounts.id.renderButton(googleButton.current, {
+        theme: "filled_black",
+        size: "large",
+        text: "signin_with",
+        width: Math.min(340, googleButton.current.clientWidth),
+      });
+    };
+    document.head.append(script);
+    return () => script.remove();
+  }, [googleClientId, nonce]);
   const [role, set] = state("analyst"),
     [error, err] = state("");
   async function submit(e) {
@@ -112,6 +147,12 @@ function Login({ demo, auditSignIns, onLogin }) {
               ? "Sign-in results, roles and peer IP addresses are logged in this workspace."
               : "Sign in to your workspace."}
         </p>
+        {googleClientId && (
+          <div className="google-entry">
+            <div ref={googleButton} />
+            <div className="signin-divider">or use a password</div>
+          </div>
+        )}
         <label>
           Workspace role
           <select value={role} onChange={(e) => set(e.target.value)}>
@@ -121,6 +162,8 @@ function Login({ demo, auditSignIns, onLogin }) {
         </label>
         {!demo && (
           <input
+            aria-label="Password"
+            autoComplete="current-password"
             name="password"
             type="password"
             placeholder="Password"
@@ -132,6 +175,16 @@ function Login({ demo, auditSignIns, onLogin }) {
           <ArrowRight />
         </button>
         {error && <p role="alert">{error}</p>}
+        {!demo && (
+          <div className="instant">
+            <a className="btn" href="/demo.html">
+              <FlaskConical size={16} />
+              Try instant demo
+              <ArrowRight size={15} />
+            </a>
+            <small>Sample events only. No account required.</small>
+          </div>
+        )}
       </form>
     </div>
   );
@@ -598,6 +651,10 @@ function Workspace({ demo, auditSignIns, role, logout, casesEnabled }) {
             <button
               aria-label="Sign out"
               onClick={async () => {
+                if (portable && location.pathname === "/demo.html") {
+                  location.assign("/");
+                  return;
+                }
                 await api("logout", {});
                 logout();
               }}
@@ -958,7 +1015,10 @@ function App() {
   if (config.error) return <p>Server unavailable. Reload to reconnect.</p>;
   const change = (role) => set({ ...config, role });
   return config.role ? (
-    <Workspace {...config} logout={() => change(null)} />
+    <Workspace
+      {...config}
+      logout={() => (config.demo ? change(null) : location.reload())}
+    />
   ) : (
     <Login {...config} onLogin={change} />
   );

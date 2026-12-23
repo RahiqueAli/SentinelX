@@ -3,8 +3,9 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY src ./src
-COPY rules.js correlation.js replay.js ./
-COPY public/index.html public/Inter-LICENSE.txt ./public/
+COPY rules.js correlation.js replay.js detect.js seed.js build-demo.mjs ./
+COPY ml/model.json ./ml/
+COPY public/index.html public/demo.html public/Inter-LICENSE.txt ./public/
 RUN npm run build && npm prune --omit=dev
 FROM node:24-bookworm-slim
 WORKDIR /app

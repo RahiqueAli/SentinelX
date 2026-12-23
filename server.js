@@ -1,3 +1,4 @@
+import { OAuth2Client } from "google-auth-library";
 import express from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
@@ -20,6 +21,11 @@ export async function createApp(env) {
   const demo = env.DEMO !== "false";
   if (demo && env.DATABASE_URL)
     throw Error("Use DEMO=false with an external database");
+  const googleClientId =
+    !demo && env.GOOGLE_CLIENT_ID && env.GOOGLE_ANALYST_EMAIL
+      ? env.GOOGLE_CLIENT_ID
+      : null;
+  const google = googleClientId && new OAuth2Client(googleClientId);
   const auditSignIns = !demo && env.AUDIT_SIGN_INS === "true";
   const cookieName = demo ? "sx_demo" : "sx_live";
   const host = env.HOST || "127.0.0.1";
@@ -88,7 +94,10 @@ export async function createApp(env) {
   app.use((req, res, next) => {
     res.set({
       "Content-Security-Policy":
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+        "default-src 'self'; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'" +
+        (google
+          ? "; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/"
+          : ""),
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
     });
@@ -105,14 +114,18 @@ export async function createApp(env) {
     await store.health();
     res.json({ ok: true });
   });
-  app.get("/api/config", (req, res) =>
+  app.get("/api/config", (req, res) => {
+    const role = session(req.cookies[cookieName])?.role;
+    const nonce = google && !role ? randomBytes(24).toString("hex") : null;
+    if (nonce) res.cookie("sx_google", nonce, { ...cookie, maxAge: 900000 });
     res.json({
+      ...(nonce ? { googleClientId, nonce } : {}),
       demo,
       casesEnabled: true,
       auditSignIns,
-      role: session(req.cookies[cookieName])?.role,
-    }),
-  );
+      role,
+    });
+  });
   const limited = (limit) => rateLimit({ windowMs: 60000, limit });
   const cookie = {
     httpOnly: true,
@@ -124,13 +137,41 @@ export async function createApp(env) {
     const { role, password } = req.body || {};
     const known = typeof role === "string" && Object.hasOwn(passwords, role);
     const accepted = known && match(password, passwords[role]);
+    return completeLogin(req, res, known ? role : "unknown", accepted);
+  });
+  app.post("/api/google", limited(15), async (req, res) => {
+    if (!google) return res.sendStatus(403);
+    const { credential } = req.body || {};
+    const nonce = req.cookies.sx_google;
+    if (typeof credential !== "string" || !nonce) return res.sendStatus(401);
+    let accepted = false;
+    try {
+      const ticket = await google.verifyIdToken({
+        idToken: credential,
+        audience: googleClientId,
+      });
+      const info = ticket.getPayload();
+      accepted =
+        info?.email_verified === true &&
+        match(info.nonce, nonce) &&
+        match(
+          info.email?.toLowerCase(),
+          env.GOOGLE_ANALYST_EMAIL.trim().toLowerCase(),
+        );
+    } catch {
+      /* Invalid credentials receive a generic failure. */
+    }
+    if (accepted) res.clearCookie("sx_google", cookie);
+    return completeLogin(req, res, accepted ? "analyst" : "unknown", accepted);
+  });
+  async function completeLogin(req, res, role, accepted) {
     if (auditSignIns) {
       // Use only the verified role vocabulary and direct peer address.
       // Never forward the request body, headers or session credentials.
       await publish(
         {
           type: accepted ? "login" : "failure",
-          actor: known ? role : "unknown",
+          actor: role,
           host: "sentinelx",
           ip: req.socket.remoteAddress,
         },
@@ -148,7 +189,7 @@ export async function createApp(env) {
         maxAge: 3600000,
       })
       .json({ role });
-  });
+  }
   async function publish(event, origin, delivery) {
     const row = await store.add(event, origin, delivery);
     if (row.duplicate || row.conflict) return row;
